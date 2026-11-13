@@ -1,0 +1,54 @@
+# Usage & Features
+
+## Command-Line Usage
+
+By default, `otter` checks `~/Projects` and `~/Deck`:
+
+```bash
+# Default invocation
+otter
+
+# Custom directories (any number of paths)
+otter ~/code ~/work ~/experiments
+```
+
+Paths supporting `~` or standard environment variables (`$HOME`) are automatically expanded.
+
+## Interface Elements
+
+### 1. Header Bar
+- **Application Title**: Displayed prominently as `otter`.
+- **Status Summary**: Displays total repository count alongside categorized breakdown:
+  - Total scanned
+  - Dirty repositories (uncommitted modifications, untracked files)
+  - Clean repositories
+  - Non-git folders
+- **Filter Badge**: Shows currently active filter (`ALL`, `DIRTY`, `CLEAN`, `NON-GIT`).
+
+### 2. Cards
+Each card represents a discovered directory:
+- **Header**: Folder display name (`<parent>/<project>`) with folder glyph `󰉋`. Active card is highlighted with accent color (`#00afff` / color 39) and a bold rounded border.
+- **Status**:
+  - ` Clean` in green for working trees with zero changes.
+  - `󰅚 Uncommitted: +X/-Y` with untracked count `(N untracked)` in yellow for modified working trees.
+  - `󰅙 Not a git repository` in muted gray for plain directories.
+- **Remote**:
+  - `󰊢 <url>` displaying remote origin tracking URL.
+  - `󰞋 No remote origin` if unconfigured.
+
+### 3. Controls & Keybindings
+
+| Keybinding | Function | Description |
+| --- | --- | --- |
+| `h` / `←` | Move Left | Focus card to the left |
+| `l` / `→` | Move Right | Focus card to the right |
+| `k` / `↑` | Move Up | Focus card in previous row (`cursor - cols`) |
+| `j` / `↓` | Move Down | Focus card in next row (`cursor + cols`) |
+| `g` / `Home` | First | Focus first card |
+| `G` / `End` | Last | Focus last card |
+| `Tab` / `f` | Filter | Cycle through `ALL` → `DIRTY` → `CLEAN` → `NON-GIT` |
+| `r` | Refresh | Re-scans all target folders concurrently |
+| `q` / `Ctrl+c` | Quit | Exit `otter` |
+
+### 4. Scrolling & Viewport
+When the number of cards exceeds terminal height, the viewport automatically scrolls smoothly to ensure the currently selected card remains in view.

@@ -1,0 +1,58 @@
+# otter
+
+A terminal user interface (TUI) to monitor git status across multiple project directories in a card grid. Built in Go with [Bubbletea](https://github.com/charmbracelet/bubbletea) and [Lipgloss](https://github.com/charmbracelet/lipgloss).
+
+## Features
+
+- **Responsive Card Grid**: Repositories render as status cards with automatic multi-column wrapping based on terminal dimensions.
+- **Git Status Scanning**: Displays clean status, staged/unstaged line diffs (`+add/-del`), untracked file counts, and remote origin URLs.
+- **2D Grid Navigation**: Move smoothly between cards using arrow keys or `hjkl` with viewport tracking.
+- **Filters**: Quickly filter repositories by status (`ALL`, `DIRTY`, `CLEAN`, `NON-GIT`).
+- **Parallel Scanning**: Scans directories concurrently with bounded concurrency.
+- **Custom Targets**: Default targets are `~/Projects` and `~/Deck`, or pass any directories as arguments.
+
+## Quick Start
+
+### Prerequisites
+
+- Go 1.21+
+- `git` in PATH
+
+### Build & Run
+
+```bash
+# Run directly
+go run .
+
+# Or scan custom directories
+go run . ~/src ~/work
+
+# Build binary
+just build
+# Binary is placed in build/otter
+./build/otter
+
+Using [`just`](https://github.com/casey/just):
+
+```bash
+just run
+just build
+just test
+```
+
+## Keybindings
+
+| Key | Action |
+| --- | --- |
+| `←` / `h`, `→` / `l` | Navigate left / right |
+| `↑` / `k`, `↓` / `j` | Navigate up / down |
+| `Home` / `g`, `End` / `G` | Jump to first / last card |
+| `Tab` / `f` | Cycle filter (`ALL` → `DIRTY` → `CLEAN` → `NON-GIT`) |
+| `r` | Refresh repository scans |
+| `q` / `Ctrl+c` | Quit |
+
+## Documentation
+
+Full documentation lives in [`docs/`](docs/):
+- [Architecture & Design](docs/architecture.md)
+- [Usage & Navigation](docs/usage.md)
