@@ -29,6 +29,7 @@ filter = "all"   # "all", "dirty", "clean", "non-git"
 grouping = "none"# "none", "status", "directory"
 ```
 
+For complete details on all options and default values, see the [Configuration Guide](configuration.md).
 ## Interface Elements
 
 ### 1. Header Bar

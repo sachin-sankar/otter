@@ -72,6 +72,8 @@ filter = "all"
 grouping = "none"
 ```
 
+See the [Configuration Guide](docs/configuration.md) for full option documentation.
+
 ## Keybindings
 
 | Key | Action |
@@ -92,5 +94,6 @@ grouping = "none"
 ## Documentation
 
 Full documentation lives in [`docs/`](docs/):
+- [Configuration Guide](docs/configuration.md)
 - [Architecture & Design](docs/architecture.md)
 - [Usage & Navigation](docs/usage.md)
