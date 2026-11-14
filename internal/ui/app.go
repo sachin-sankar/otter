@@ -53,20 +53,43 @@ type AppModel struct {
 	actionMsg    string
 }
 
+// AppOptions configures the initial AppModel state.
+type AppOptions struct {
+	TargetDirs []string
+	UserCols   int
+	Filter     string
+	GroupMode  model.GroupingMode
+}
+
 // NewAppModel initializes an AppModel.
 func NewAppModel(targetDirs []string) AppModel {
+	return NewAppModelWithOptions(AppOptions{
+		TargetDirs: targetDirs,
+		Filter:     "all",
+		GroupMode:  model.GroupNone,
+	})
+}
+
+// NewAppModelWithOptions initializes an AppModel with custom initial options.
+func NewAppModelWithOptions(opts AppOptions) AppModel {
 	s := spinner.New()
 	s.Spinner = spinner.Dot
 	s.Style = lipgloss.NewStyle().Foreground(lipgloss.Color("39"))
 
+	filter := opts.Filter
+	if filter == "" {
+		filter = "all"
+	}
+
 	return AppModel{
-		targetDirs: targetDirs,
+		targetDirs: opts.TargetDirs,
 		repos:      []model.RepoStatus{},
 		cursor:     0,
 		scanning:   true,
 		spinner:    s,
-		filter:     "all",
-		groupMode:  model.GroupNone,
+		filter:     filter,
+		userCols:   opts.UserCols,
+		groupMode:  opts.GroupMode,
 	}
 }
 

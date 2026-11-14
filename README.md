@@ -12,8 +12,8 @@ A terminal user interface (TUI) to monitor git status across multiple project di
 - **Card Actions**: Open `lazygit` (`g`), terminal (`t`), or browse remote URL (`o`).
 - **Filters**: Quickly filter repositories by status (`ALL`, `DIRTY`, `CLEAN`, `NON-GIT`).
 - **Parallel Scanning**: Scans directories concurrently with bounded concurrency.
-- **Custom Targets**: Default targets are `~/Projects` and `~/Deck`, or pass any directories as arguments.
-
+- **Configuration File**: Automatically generates and loads an XDG-compliant `config.toml` (`~/.config/otter/config.toml`).
+- **Custom Targets**: Default targets are loaded from `config.toml` or passed as command-line arguments.
 ## Quick Start
 
 ### Prerequisites
@@ -49,6 +49,27 @@ Using [`just`](https://github.com/casey/just):
 just run
 just build
 just test
+```
+
+## Configuration
+
+On first run, `otter` automatically creates a default configuration file under `$XDG_CONFIG_HOME/otter/config.toml` (or `~/.config/otter/config.toml`):
+
+```toml
+# Target directories to scan for git repositories
+directories = [
+    "~/Projects",
+    "~/Deck"
+]
+
+# Grid column count: 0 for automatic responsive layout, or 1-12 for fixed columns
+columns = 0
+
+# Default filter on startup: "all", "dirty", "clean", or "non-git"
+filter = "all"
+
+# Default grouping mode on startup: "none", "status", or "directory"
+grouping = "none"
 ```
 
 ## Keybindings

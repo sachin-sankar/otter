@@ -2,17 +2,32 @@
 
 ## Command-Line Usage
 
-By default, `otter` checks `~/Projects` and `~/Deck`:
+By default, `otter` reads target directories and options from `~/.config/otter/config.toml` (defaults to `~/Projects` and `~/Deck`):
 
 ```bash
-# Default invocation
+# Default invocation (reads ~/.config/otter/config.toml)
 otter
 
-# Custom directories (any number of paths)
+# Override with custom directories
 otter ~/code ~/work ~/experiments
 ```
 
 Paths supporting `~` or standard environment variables (`$HOME`) are automatically expanded.
+
+## Configuration File (`config.toml`)
+
+If no config exists, `otter` generates a default file at `$XDG_CONFIG_HOME/otter/config.toml` (or `~/.config/otter/config.toml`):
+
+```toml
+directories = [
+    "~/Projects",
+    "~/Deck"
+]
+
+columns = 0      # 0 for automatic responsive layout, 1-12 for fixed
+filter = "all"   # "all", "dirty", "clean", "non-git"
+grouping = "none"# "none", "status", "directory"
+```
 
 ## Interface Elements
 
