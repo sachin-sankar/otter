@@ -33,9 +33,11 @@ Each card represents a discovered directory:
   - `󰅚 Uncommitted: +X/-Y` with untracked count `(N untracked)` in yellow for modified working trees.
   - `󰅙 Not a git repository` in muted gray for plain directories.
 - **Remote**:
-  - `󰊢 <url>` displaying remote origin tracking URL.
+  - `󰊢 <owner>/<repo>` with clickable terminal hyperlink to the origin repository.
   - `󰞋 No remote origin` if unconfigured.
-
+- **GitHub Stats (if `gh` CLI authenticated)**:
+  - Displays live spinner `fetching gh stats...` while loading.
+  - ` <issues>` in purple (NerdFont issue icon) and ` <prs>` in blue (NerdFont PR icon).
 ### 3. Controls & Keybindings
 
 | Keybinding | Function | Description |

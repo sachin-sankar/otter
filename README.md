@@ -6,7 +6,10 @@ A terminal user interface (TUI) to monitor git status across multiple project di
 
 - **Responsive Card Grid**: Repositories render as status cards with automatic multi-column wrapping based on terminal dimensions.
 - **Git Status Scanning**: Displays clean status, staged/unstaged line diffs (`+add/-del`), untracked file counts, and remote origin URLs.
+- **GitHub CLI Integration**: If `gh` is available, asynchronously queries and displays open issues (``) and open pull requests (``) with live loading indicator.
 - **2D Grid Navigation**: Move smoothly between cards using arrow keys or `hjkl` with viewport tracking.
+- **Grouping**: Group cards by git status, parent directory, or none (`[` / `]`).
+- **Card Actions**: Open `lazygit` (`g`), terminal (`t`), or browse remote URL (`o`).
 - **Filters**: Quickly filter repositories by status (`ALL`, `DIRTY`, `CLEAN`, `NON-GIT`).
 - **Parallel Scanning**: Scans directories concurrently with bounded concurrency.
 - **Custom Targets**: Default targets are `~/Projects` and `~/Deck`, or pass any directories as arguments.

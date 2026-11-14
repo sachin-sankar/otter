@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -32,6 +33,11 @@ type RepoStatus struct {
 	RemoteWebURL   string
 	RemoteSlug     string
 	HasRemote      bool
+	IsGitHub       bool
+	GHLoading      bool
+	GHLoaded       bool
+	OpenIssues     int
+	OpenPRs        int
 	Err            error
 }
 
@@ -48,6 +54,12 @@ type (
 	scanCompleteMsg   struct{}
 	actionFinishedMsg struct {
 		err error
+	}
+	ghStatsMsg struct {
+		repoPath string
+		issues   int
+		prs      int
+		ok       bool
 	}
 )
 
@@ -207,10 +219,53 @@ func inspectRepo(fullPath string, parentDir string) RepoStatus {
 			res.HasRemote = true
 			res.RemoteURL = remote
 			res.RemoteWebURL, res.RemoteSlug = parseRemoteInfo(remote)
+			if strings.Contains(strings.ToLower(res.RemoteWebURL), "github.com") {
+				res.IsGitHub = true
+				res.GHLoading = true
+			}
 		}
 	}
 
 	return res
+}
+
+func fetchGHStats(repoPath, slug string) tea.Cmd {
+	return func() tea.Msg {
+		parts := strings.Split(slug, "/")
+		if len(parts) != 2 {
+			return ghStatsMsg{repoPath: repoPath, ok: false}
+		}
+		owner, name := parts[0], parts[1]
+		query := `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { issues(states: OPEN) { totalCount } pullRequests(states: OPEN) { totalCount } } }`
+		cmd := exec.Command("gh", "api", "graphql", "-F", "owner="+owner, "-F", "name="+name, "-f", "query="+query)
+		out, err := cmd.Output()
+		if err != nil {
+			return ghStatsMsg{repoPath: repoPath, ok: false}
+		}
+
+		var resp struct {
+			Data struct {
+				Repository struct {
+					Issues struct {
+						TotalCount int `json:"totalCount"`
+					} `json:"issues"`
+					PullRequests struct {
+						TotalCount int `json:"totalCount"`
+					} `json:"pullRequests"`
+				} `json:"repository"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(out, &resp); err != nil {
+			return ghStatsMsg{repoPath: repoPath, ok: false}
+		}
+
+		return ghStatsMsg{
+			repoPath: repoPath,
+			issues:   resp.Data.Repository.Issues.TotalCount,
+			prs:      resp.Data.Repository.PullRequests.TotalCount,
+			ok:       true,
+		}
+	}
 }
 
 func parseRemoteInfo(rawURL string) (webURL string, slug string) {
@@ -597,12 +652,21 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.updateViewportContent()
 
 	case spinner.TickMsg:
-		if m.scanning {
-			var cmd tea.Cmd
-			m.spinner, cmd = m.spinner.Update(msg)
-			cmds = append(cmds, cmd)
-		}
+		var cmd tea.Cmd
+		m.spinner, cmd = m.spinner.Update(msg)
+		cmds = append(cmds, cmd)
 
+		// Keep ticking if scanning or if any GitHub stats are still loading
+		stillLoadingGH := false
+		for _, r := range m.repos {
+			if r.GHLoading {
+				stillLoadingGH = true
+				break
+			}
+		}
+		if stillLoadingGH || m.scanning {
+			m.updateViewportContent()
+		}
 	case batchScanMsg:
 		m.totalCount = len(msg.items)
 		cmds = append(cmds, executeAllScans(msg.items))
@@ -611,6 +675,29 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.repos = msg.results
 		m.scanning = false
 		m.cursor = 0
+		m.updateViewportContent()
+
+		// If gh CLI is present, fire async fetch commands for GitHub repos
+		if _, err := exec.LookPath("gh"); err == nil {
+			for _, r := range m.repos {
+				if r.IsGitHub && r.RemoteSlug != "" {
+					cmds = append(cmds, fetchGHStats(r.DirPath, r.RemoteSlug))
+				}
+			}
+		}
+
+	case ghStatsMsg:
+		for i := range m.repos {
+			if m.repos[i].DirPath == msg.repoPath {
+				m.repos[i].GHLoading = false
+				if msg.ok {
+					m.repos[i].GHLoaded = true
+					m.repos[i].OpenIssues = msg.issues
+					m.repos[i].OpenPRs = msg.prs
+				}
+				break
+			}
+		}
 		m.updateViewportContent()
 	}
 
@@ -656,11 +743,11 @@ func (m *model) ensureVisible() {
 		groupRows := (len(g.Repos) + cols - 1) / cols
 		if m.cursor >= currentIndex && m.cursor < currentIndex+len(g.Repos) {
 			rowInGroup := (m.cursor - currentIndex) / cols
-			targetY += rowInGroup * 6 // card height
+			targetY += rowInGroup * 7 // card height 5 + 1 margin + 1 spacing
 			found = true
 			break
 		}
-		targetY += groupRows * 6
+		targetY += groupRows * 7
 		currentIndex += len(g.Repos)
 	}
 
@@ -670,8 +757,8 @@ func (m *model) ensureVisible() {
 
 	if targetY < m.viewport.YOffset {
 		m.viewport.SetYOffset(targetY)
-	} else if targetY+6 > m.viewport.YOffset+m.viewport.Height {
-		m.viewport.SetYOffset(targetY + 6 - m.viewport.Height)
+	} else if targetY+7 > m.viewport.YOffset+m.viewport.Height {
+		m.viewport.SetYOffset(targetY + 7 - m.viewport.Height)
 	}
 }
 
@@ -729,7 +816,7 @@ func (m model) renderCard(r RepoStatus, isSelected bool, width int) string {
 		MarginRight(1).
 		MarginBottom(1).
 		Width(width).
-		Height(4)
+		Height(5)
 	var title string
 	if isSelected {
 		title = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("39")).Render("󰉋 " + truncate(r.DisplayName, width-4))
@@ -775,7 +862,26 @@ func (m model) renderCard(r RepoStatus, isSelected bool, width int) string {
 		}
 	}
 
-	cardContent := fmt.Sprintf("%s\n%s\n%s", title, statusLine, detailsLine)
+	var ghLine string
+	if r.IsGitHub {
+		if r.GHLoading {
+			ghLine = lipgloss.NewStyle().Foreground(lipgloss.Color("241")).Render(fmt.Sprintf("%s fetching gh stats...", m.spinner.View()))
+		} else if r.GHLoaded {
+			issueStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("141"))
+			prStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("75"))
+			ghLine = fmt.Sprintf("%s  %s",
+				issueStyle.Render(fmt.Sprintf(" %d", r.OpenIssues)),
+				prStyle.Render(fmt.Sprintf(" %d", r.OpenPRs)),
+			)
+		}
+	}
+
+	var cardContent string
+	if ghLine != "" {
+		cardContent = fmt.Sprintf("%s\n%s\n%s\n%s", title, statusLine, detailsLine, ghLine)
+	} else {
+		cardContent = fmt.Sprintf("%s\n%s\n%s", title, statusLine, detailsLine)
+	}
 	return cardBox.Render(cardContent)
 }
 

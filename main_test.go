@@ -130,3 +130,36 @@ func TestTerminalHyperlink(t *testing.T) {
 		t.Errorf("terminalHyperlink with empty url got %q, want %q", empty, "plain")
 	}
 }
+
+func TestGitHubStatusFields(t *testing.T) {
+	r := RepoStatus{
+		DirPath:      "/home/test/otter",
+		RemoteWebURL: "https://github.com/sachin-sankar/otter",
+		RemoteSlug:   "sachin-sankar/otter",
+		IsGitHub:     true,
+		GHLoading:    true,
+	}
+
+	m := initialModel([]string{})
+	m.repos = []RepoStatus{r}
+
+	// Simulate ghStatsMsg arrival
+	msg := ghStatsMsg{
+		repoPath: "/home/test/otter",
+		issues:   3,
+		prs:      1,
+		ok:       true,
+	}
+
+	newModel, _ := m.Update(msg)
+	mod := newModel.(model)
+	if mod.repos[0].GHLoading {
+		t.Errorf("expected GHLoading false after update")
+	}
+	if !mod.repos[0].GHLoaded {
+		t.Errorf("expected GHLoaded true after update")
+	}
+	if mod.repos[0].OpenIssues != 3 || mod.repos[0].OpenPRs != 1 {
+		t.Errorf("expected 3 issues and 1 PR, got %d and %d", mod.repos[0].OpenIssues, mod.repos[0].OpenPRs)
+	}
+}
