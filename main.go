@@ -29,6 +29,8 @@ type RepoStatus struct {
 	Deletions      int
 	UntrackedCount int
 	RemoteURL      string
+	RemoteWebURL   string
+	RemoteSlug     string
 	HasRemote      bool
 	Err            error
 }
@@ -42,7 +44,12 @@ type repoScannedMsg struct {
 	Status RepoStatus
 }
 
-type scanCompleteMsg struct{}
+type (
+	scanCompleteMsg   struct{}
+	actionFinishedMsg struct {
+		err error
+	}
+)
 
 type GroupingMode int
 
@@ -83,6 +90,7 @@ type model struct {
 	filter       string // "all", "dirty", "clean", "non-git"
 	userCols     int    // Manual column override, 0 for auto
 	groupMode    GroupingMode
+	actionMsg    string
 }
 
 func initialModel(targetDirs []string) model {
@@ -198,10 +206,63 @@ func inspectRepo(fullPath string, parentDir string) RepoStatus {
 		if remote != "" {
 			res.HasRemote = true
 			res.RemoteURL = remote
+			res.RemoteWebURL, res.RemoteSlug = parseRemoteInfo(remote)
 		}
 	}
 
 	return res
+}
+
+func parseRemoteInfo(rawURL string) (webURL string, slug string) {
+	// Normalize ssh: git@github.com:owner/repo.git -> https://github.com/owner/repo
+	clean := strings.TrimSpace(rawURL)
+	clean = strings.TrimSuffix(clean, ".git")
+
+	if strings.HasPrefix(clean, "git@") {
+		parts := strings.SplitN(clean[4:], ":", 2)
+		if len(parts) == 2 {
+			host := parts[0]
+			path := strings.TrimPrefix(parts[1], "/")
+			webURL = fmt.Sprintf("https://%s/%s", host, path)
+			slug = path
+			return webURL, slug
+		}
+	}
+
+	if strings.HasPrefix(clean, "https://") || strings.HasPrefix(clean, "http://") {
+		webURL = clean
+		// extract host/owner/repo -> slug is owner/repo
+		noProto := strings.TrimPrefix(strings.TrimPrefix(clean, "https://"), "http://")
+		slashIdx := strings.Index(noProto, "/")
+		if slashIdx != -1 {
+			slug = strings.TrimPrefix(noProto[slashIdx:], "/")
+		} else {
+			slug = noProto
+		}
+		return webURL, slug
+	}
+
+	if strings.HasPrefix(clean, "ssh://git@") {
+		noProto := strings.TrimPrefix(clean, "ssh://git@")
+		slashIdx := strings.Index(noProto, "/")
+		if slashIdx != -1 {
+			host := noProto[:slashIdx]
+			path := strings.TrimPrefix(noProto[slashIdx:], "/")
+			webURL = fmt.Sprintf("https://%s/%s", host, path)
+			slug = path
+			return webURL, slug
+		}
+	}
+
+	return clean, clean
+}
+
+func terminalHyperlink(url, text string) string {
+	if url == "" {
+		return text
+	}
+	// OSC 8 ; ; url ST text OSC 8 ; ; ST
+	return fmt.Sprintf("\x1b]8;;%s\x1b\\%s\x1b]8;;\x1b\\", url, text)
 }
 
 type itemToScan struct {
@@ -410,10 +471,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.cursor = 0
 			m.updateViewportContent()
 
-		case key.Matches(msg, key.NewBinding(key.WithKeys("home", "g"))):
+		case key.Matches(msg, key.NewBinding(key.WithKeys("home"))):
 			m.cursor = 0
 			m.ensureVisible()
-
 		case key.Matches(msg, key.NewBinding(key.WithKeys("end", "G"))):
 			visible := len(m.filteredRepos())
 			if visible > 0 {
@@ -446,7 +506,78 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.groupMode = (m.groupMode + 2) % 3
 			m.cursor = 0
 			m.ensureVisible()
+
+		case key.Matches(msg, key.NewBinding(key.WithKeys("g"))):
+			// Open lazygit in selected repo
+			repos := m.filteredRepos()
+			if m.cursor >= 0 && m.cursor < len(repos) {
+				target := repos[m.cursor]
+				if !target.IsGit {
+					m.actionMsg = "Not a git repository"
+				} else {
+					binPath, err := exec.LookPath("lazygit")
+					if err != nil {
+						m.actionMsg = "lazygit not found in PATH"
+					} else {
+						c := exec.Command(binPath)
+						c.Dir = target.DirPath
+						return m, tea.ExecProcess(c, func(err error) tea.Msg {
+							return actionFinishedMsg{err: err}
+						})
+					}
+				}
+			}
+		case key.Matches(msg, key.NewBinding(key.WithKeys("t"))):
+			// Open path in configured terminal ($TERMINAL or default shell)
+			repos := m.filteredRepos()
+			if m.cursor >= 0 && m.cursor < len(repos) {
+				target := repos[m.cursor]
+				term := os.Getenv("TERMINAL")
+				if term != "" {
+					c := exec.Command(term)
+					c.Dir = target.DirPath
+					return m, tea.ExecProcess(c, func(err error) tea.Msg {
+						return actionFinishedMsg{err: err}
+					})
+				}
+				// Fallback: spawn user shell in directory
+				shell := os.Getenv("SHELL")
+				if shell == "" {
+					shell = "/bin/sh"
+				}
+				c := exec.Command(shell)
+				c.Dir = target.DirPath
+				return m, tea.ExecProcess(c, func(err error) tea.Msg {
+					return actionFinishedMsg{err: err}
+				})
+			}
+
+		case key.Matches(msg, key.NewBinding(key.WithKeys("o"))):
+			// Open remote origin in browser via xdg-open
+			repos := m.filteredRepos()
+			if m.cursor >= 0 && m.cursor < len(repos) {
+				target := repos[m.cursor]
+				if target.HasRemote && target.RemoteWebURL != "" {
+					c := exec.Command("xdg-open", target.RemoteWebURL)
+					if err := c.Start(); err != nil {
+						m.actionMsg = fmt.Sprintf("Failed to open browser: %v", err)
+					} else {
+						m.actionMsg = fmt.Sprintf("Opened %s in browser", target.RemoteSlug)
+					}
+				} else {
+					m.actionMsg = "No remote URL available"
+				}
+			}
 		}
+
+	case actionFinishedMsg:
+		if msg.err != nil {
+			m.actionMsg = fmt.Sprintf("Action error: %v", msg.err)
+		} else {
+			m.actionMsg = ""
+		}
+		// Trigger a quick rescan after returning from lazygit/terminal to update status
+		return m, startScanWorker(m.targetDirs)
 
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
@@ -615,7 +746,12 @@ func (m model) renderCard(r RepoStatus, isSelected bool, width int) string {
 	} else if r.IsClean {
 		statusLine = lipgloss.NewStyle().Foreground(cleanColor).Render(" Clean")
 		if r.HasRemote {
-			detailsLine = lipgloss.NewStyle().Foreground(remoteColor).Render("󰊢 " + truncate(r.RemoteURL, width-4))
+			label := r.RemoteSlug
+			if label == "" {
+				label = r.RemoteURL
+			}
+			linked := terminalHyperlink(r.RemoteWebURL, truncate(label, width-4))
+			detailsLine = lipgloss.NewStyle().Foreground(remoteColor).Render("󰊢 " + linked)
 		} else {
 			detailsLine = lipgloss.NewStyle().Foreground(noRemoteColor).Render("󰞋 No remote origin")
 		}
@@ -628,7 +764,12 @@ func (m model) renderCard(r RepoStatus, isSelected bool, width int) string {
 			statusLine += " " + lipgloss.NewStyle().Foreground(untrackedColor).Render(fmt.Sprintf("(%d untracked)", r.UntrackedCount))
 		}
 		if r.HasRemote {
-			detailsLine = lipgloss.NewStyle().Foreground(remoteColor).Render("󰊢 " + truncate(r.RemoteURL, width-4))
+			label := r.RemoteSlug
+			if label == "" {
+				label = r.RemoteURL
+			}
+			linked := terminalHyperlink(r.RemoteWebURL, truncate(label, width-4))
+			detailsLine = lipgloss.NewStyle().Foreground(remoteColor).Render("󰊢 " + linked)
 		} else {
 			detailsLine = lipgloss.NewStyle().Foreground(noRemoteColor).Render("󰞋 No remote origin")
 		}
@@ -749,13 +890,21 @@ func (m model) View() string {
 		Render(fmt.Sprintf("Group: %s ([/])", m.groupMode.String()))
 
 	headerLine1 := fmt.Sprintf("%s%s  %s  %s", titleStyle.Render("otter"), statusText, filterBadge, groupBadge)
+	if m.actionMsg != "" {
+		msgBadge := lipgloss.NewStyle().
+			Foreground(lipgloss.Color("208")).
+			Bold(true).
+			Padding(0, 1).
+			Render(m.actionMsg)
+		headerLine1 += "  " + msgBadge
+	}
 	separator := lipgloss.NewStyle().Foreground(lipgloss.Color("238")).Render(strings.Repeat("─", max(20, m.width)))
 
 	header := fmt.Sprintf("%s\n%s\n", headerLine1, separator)
 
 	// Footer / Help
 	helpStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("241"))
-	help := helpStyle.Render("Arrows / hjkl: Navigate • +/-: Cols • [/]: Group • Tab/f: Filter • r: Refresh • q: Quit")
+	help := helpStyle.Render("g: Lazygit • t: Terminal • o: Open Remote • +/-: Cols • [/]: Group • Tab/f: Filter • q: Quit")
 	return fmt.Sprintf("%s%s\n%s", header, m.viewport.View(), help)
 }
 

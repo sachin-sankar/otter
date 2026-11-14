@@ -44,8 +44,11 @@ Each card represents a discovered directory:
 | `l` / `→` | Move Right | Focus card to the right |
 | `k` / `↑` | Move Up | Focus card in previous row (`cursor - cols`) |
 | `j` / `↓` | Move Down | Focus card in next row (`cursor + cols`) |
-| `g` / `Home` | First | Focus first card |
-| `G` / `End` | Last | Focus last card |
+| `Home` | First | Focus first card |
+| `End` / `G` | Last | Focus last card |
+| `g` | Lazygit | Launch `lazygit` inside selected repository |
+| `t` | Terminal | Open directory in `$TERMINAL` or spawn `$SHELL` |
+| `o` | Open URL | Open remote origin web page in browser (`xdg-open`) |
 | `+` / `=` | More Columns | Increase grid column count (up to 12) |
 | `-` / `_` | Fewer Columns | Decrease grid column count (down to 1) |
 | `[` / `]` | Group Mode | Cycle grouping (`NONE` → `GIT STATUS` → `DIRECTORY`) |

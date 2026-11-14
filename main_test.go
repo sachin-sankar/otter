@@ -83,3 +83,50 @@ func TestGroupingStrategies(t *testing.T) {
 		t.Fatalf("expected 2 groups (Deck, Projects), got %d", len(groupsDir))
 	}
 }
+
+func TestParseRemoteInfo(t *testing.T) {
+	tests := []struct {
+		raw      string
+		wantURL  string
+		wantSlug string
+	}{
+		{
+			raw:      "git@github.com:charmbracelet/bubbletea.git",
+			wantURL:  "https://github.com/charmbracelet/bubbletea",
+			wantSlug: "charmbracelet/bubbletea",
+		},
+		{
+			raw:      "https://gitlab.com/owner/subgroup/project.git",
+			wantURL:  "https://gitlab.com/owner/subgroup/project",
+			wantSlug: "owner/subgroup/project",
+		},
+		{
+			raw:      "ssh://git@github.com/sachin-sankar/otter.git",
+			wantURL:  "https://github.com/sachin-sankar/otter",
+			wantSlug: "sachin-sankar/otter",
+		},
+	}
+
+	for _, tc := range tests {
+		gotURL, gotSlug := parseRemoteInfo(tc.raw)
+		if gotURL != tc.wantURL {
+			t.Errorf("parseRemoteInfo(%q) url = %q, want %q", tc.raw, gotURL, tc.wantURL)
+		}
+		if gotSlug != tc.wantSlug {
+			t.Errorf("parseRemoteInfo(%q) slug = %q, want %q", tc.raw, gotSlug, tc.wantSlug)
+		}
+	}
+}
+
+func TestTerminalHyperlink(t *testing.T) {
+	link := terminalHyperlink("https://github.com/foo/bar", "foo/bar")
+	want := "\x1b]8;;https://github.com/foo/bar\x1b\\foo/bar\x1b]8;;\x1b\\"
+	if link != want {
+		t.Errorf("terminalHyperlink got %q, want %q", link, want)
+	}
+
+	empty := terminalHyperlink("", "plain")
+	if empty != "plain" {
+		t.Errorf("terminalHyperlink with empty url got %q, want %q", empty, "plain")
+	}
+}

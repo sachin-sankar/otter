@@ -46,9 +46,13 @@ just test
 | --- | --- |
 | `←` / `h`, `→` / `l` | Navigate left / right |
 | `↑` / `k`, `↓` / `j` | Navigate up / down |
-| `Home` / `g`, `End` / `G` | Jump to first / last card |
+| `Home`, `End` / `G` | Jump to first / last card |
 | `+` / `=` | Increase grid column count |
+| `-` / `_` | Decrease grid column count |
 | `[` / `]` | Cycle grouping strategy (`NONE` → `GIT STATUS` → `DIRECTORY`) |
+| `g` | Open `lazygit` in the selected repository |
+| `t` | Open selected directory in `$TERMINAL` (or `$SHELL`) |
+| `o` | Open remote origin in browser via `xdg-open` |
 | `Tab` / `f` | Cycle filter (`ALL` → `DIRTY` → `CLEAN` → `NON-GIT`) |
 | `r` | Refresh repository scans |
 | `q` / `Ctrl+c` | Quit |
