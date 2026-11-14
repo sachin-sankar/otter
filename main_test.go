@@ -36,3 +36,17 @@ func TestTruncate(t *testing.T) {
 		t.Errorf("unexpected truncate: %s", truncate("short", 10))
 	}
 }
+
+func TestGridCols(t *testing.T) {
+	m := initialModel([]string{})
+	m.width = 120
+	autoCols := m.gridCols()
+	if autoCols < 1 {
+		t.Fatalf("expected at least 1 column, got %d", autoCols)
+	}
+
+	m.userCols = 4
+	if m.gridCols() != 4 {
+		t.Fatalf("expected user override 4, got %d", m.gridCols())
+	}
+}

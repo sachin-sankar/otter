@@ -46,6 +46,8 @@ Each card represents a discovered directory:
 | `j` / `↓` | Move Down | Focus card in next row (`cursor + cols`) |
 | `g` / `Home` | First | Focus first card |
 | `G` / `End` | Last | Focus last card |
+| `+` / `=` | More Columns | Increase grid column count (up to 12) |
+| `-` / `_` | Fewer Columns | Decrease grid column count (down to 1) |
 | `Tab` / `f` | Filter | Cycle through `ALL` → `DIRTY` → `CLEAN` → `NON-GIT` |
 | `r` | Refresh | Re-scans all target folders concurrently |
 | `q` / `Ctrl+c` | Quit | Exit `otter` |

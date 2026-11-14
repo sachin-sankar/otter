@@ -57,6 +57,7 @@ type model struct {
 	width        int
 	height       int
 	filter       string // "all", "dirty", "clean", "non-git"
+	userCols     int    // Manual column override, 0 for auto
 }
 
 func initialModel(targetDirs []string) model {
@@ -332,6 +333,20 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.cursor = visible - 1
 				m.ensureVisible()
 			}
+
+		case key.Matches(msg, key.NewBinding(key.WithKeys("+", "="))):
+			current := m.gridCols()
+			if current < 12 {
+				m.userCols = current + 1
+				m.ensureVisible()
+			}
+
+		case key.Matches(msg, key.NewBinding(key.WithKeys("-", "_"))):
+			current := m.gridCols()
+			if current > 1 {
+				m.userCols = current - 1
+				m.ensureVisible()
+			}
 		}
 
 	case tea.WindowSizeMsg:
@@ -373,6 +388,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m model) gridCols() int {
+	if m.userCols > 0 {
+		return m.userCols
+	}
 	cardW := 38
 	if m.width <= 0 {
 		return 1
@@ -568,7 +586,7 @@ func (m model) View() string {
 
 	// Footer / Help
 	helpStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("241"))
-	help := helpStyle.Render("Arrows / hjkl: Navigate • Tab/f: Filter • r: Refresh • q: Quit")
+	help := helpStyle.Render("Arrows / hjkl: Navigate • +/-: Columns • Tab/f: Filter • r: Refresh • q: Quit")
 
 	return fmt.Sprintf("%s%s\n%s", header, m.viewport.View(), help)
 }

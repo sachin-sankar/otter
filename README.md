@@ -47,6 +47,8 @@ just test
 | `←` / `h`, `→` / `l` | Navigate left / right |
 | `↑` / `k`, `↓` / `j` | Navigate up / down |
 | `Home` / `g`, `End` / `G` | Jump to first / last card |
+| `+` / `=` | Increase grid column count |
+| `-` / `_` | Decrease grid column count |
 | `Tab` / `f` | Cycle filter (`ALL` → `DIRTY` → `CLEAN` → `NON-GIT`) |
 | `r` | Refresh repository scans |
 | `q` / `Ctrl+c` | Quit |
