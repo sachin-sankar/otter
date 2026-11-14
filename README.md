@@ -21,7 +21,15 @@ A terminal user interface (TUI) to monitor git status across multiple project di
 - Go 1.21+
 - `git` in PATH
 
-### Build & Run
+### Installation
+
+Install directly using `go install`:
+
+```bash
+go install github.com/sachin-sankar/otter@latest
+```
+
+### Build & Run Locally
 
 ```bash
 # Run directly

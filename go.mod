@@ -1,4 +1,4 @@
-module otter
+module github.com/sachin-sankar/otter
 
 go 1.27.3
 

@@ -1,9 +1,15 @@
 # Architecture & Design
 
-`otter` is structured as a single-binary Bubbletea application implementing the Model-View-Update (Elm) architecture.
+`otter` is structured cleanly into packages to enable `go install github.com/sachin-sankar/otter@latest` directly from GitHub while keeping domain logic decoupled from UI presentation.
+
+## Package Structure
+
+- `main.go`: Lightweight CLI entrypoint that parses directory arguments and starts the Bubbletea program.
+- `internal/model/`: Shared types, including `RepoStatus`, `RepoGroup`, and `GroupingMode`.
+- `internal/git/`: Git repository inspection (`InspectRepo`), directory discovery (`DiscoverDirectories`), concurrent batch scanner, remote URL parser (`ParseRemoteInfo`), and `gh` CLI stats fetcher.
+- `internal/ui/`: Bubbletea application model (`AppModel`), 2D navigation, key handling, and Lipgloss view components (`RenderCard`, `RenderCards`, `RenderHeader`, `RenderFooter`).
 
 ## Core Components
-
 ```
                    +------------------------+
                    |       Init / Run       |
