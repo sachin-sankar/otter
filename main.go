@@ -44,6 +44,30 @@ type repoScannedMsg struct {
 
 type scanCompleteMsg struct{}
 
+type GroupingMode int
+
+const (
+	GroupNone GroupingMode = iota
+	GroupStatus
+	GroupDirectory
+)
+
+func (g GroupingMode) String() string {
+	switch g {
+	case GroupStatus:
+		return "GIT STATUS"
+	case GroupDirectory:
+		return "DIRECTORY"
+	default:
+		return "NONE"
+	}
+}
+
+type RepoGroup struct {
+	Title string
+	Repos []RepoStatus
+}
+
 type model struct {
 	targetDirs   []string
 	repos        []RepoStatus
@@ -58,6 +82,7 @@ type model struct {
 	height       int
 	filter       string // "all", "dirty", "clean", "non-git"
 	userCols     int    // Manual column override, 0 for auto
+	groupMode    GroupingMode
 }
 
 func initialModel(targetDirs []string) model {
@@ -72,6 +97,7 @@ func initialModel(targetDirs []string) model {
 		scanning:   true,
 		spinner:    s,
 		filter:     "all",
+		groupMode:  GroupNone,
 	}
 }
 
@@ -238,27 +264,88 @@ func executeAllScans(items []itemToScan) tea.Cmd {
 }
 
 func (m model) filteredRepos() []RepoStatus {
+	var filtered []RepoStatus
 	if m.filter == "all" {
-		return m.repos
-	}
-	var res []RepoStatus
-	for _, r := range m.repos {
-		switch m.filter {
-		case "dirty":
-			if r.IsGit && !r.IsClean {
-				res = append(res, r)
-			}
-		case "clean":
-			if r.IsGit && r.IsClean {
-				res = append(res, r)
-			}
-		case "non-git":
-			if !r.IsGit {
-				res = append(res, r)
+		filtered = m.repos
+	} else {
+		for _, r := range m.repos {
+			switch m.filter {
+			case "dirty":
+				if r.IsGit && !r.IsClean {
+					filtered = append(filtered, r)
+				}
+			case "clean":
+				if r.IsGit && r.IsClean {
+					filtered = append(filtered, r)
+				}
+			case "non-git":
+				if !r.IsGit {
+					filtered = append(filtered, r)
+				}
 			}
 		}
 	}
-	return res
+
+	groups := m.groupedRepos(filtered)
+	var flattened []RepoStatus
+	for _, g := range groups {
+		flattened = append(flattened, g.Repos...)
+	}
+	return flattened
+}
+
+func (m model) groupedRepos(repos []RepoStatus) []RepoGroup {
+	if len(repos) == 0 {
+		return nil
+	}
+
+	switch m.groupMode {
+	case GroupStatus:
+		var dirty, clean, nonGit []RepoStatus
+		for _, r := range repos {
+			if !r.IsGit {
+				nonGit = append(nonGit, r)
+			} else if r.IsClean {
+				clean = append(clean, r)
+			} else {
+				dirty = append(dirty, r)
+			}
+		}
+		var res []RepoGroup
+		if len(dirty) > 0 {
+			res = append(res, RepoGroup{Title: fmt.Sprintf("󰅚 DIRTY (%d)", len(dirty)), Repos: dirty})
+		}
+		if len(clean) > 0 {
+			res = append(res, RepoGroup{Title: fmt.Sprintf(" CLEAN (%d)", len(clean)), Repos: clean})
+		}
+		if len(nonGit) > 0 {
+			res = append(res, RepoGroup{Title: fmt.Sprintf("󰅙 NON-GIT (%d)", len(nonGit)), Repos: nonGit})
+		}
+		return res
+
+	case GroupDirectory:
+		groupsMap := make(map[string][]RepoStatus)
+		var order []string
+		for _, r := range repos {
+			p := r.ParentDir
+			if p == "" {
+				p = "Other"
+			}
+			if _, exists := groupsMap[p]; !exists {
+				order = append(order, p)
+			}
+			groupsMap[p] = append(groupsMap[p], r)
+		}
+		var res []RepoGroup
+		for _, p := range order {
+			list := groupsMap[p]
+			res = append(res, RepoGroup{Title: fmt.Sprintf("󰉋 %s (%d)", strings.ToUpper(p), len(list)), Repos: list})
+		}
+		return res
+
+	default: // GroupNone
+		return []RepoGroup{{Title: "", Repos: repos}}
+	}
 }
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -347,6 +434,18 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.userCols = current - 1
 				m.ensureVisible()
 			}
+
+		case key.Matches(msg, key.NewBinding(key.WithKeys("]"))):
+			// Cycle grouping forward: None -> Status -> Directory -> None
+			m.groupMode = (m.groupMode + 1) % 3
+			m.cursor = 0
+			m.ensureVisible()
+
+		case key.Matches(msg, key.NewBinding(key.WithKeys("["))):
+			// Cycle grouping backward
+			m.groupMode = (m.groupMode + 2) % 3
+			m.cursor = 0
+			m.ensureVisible()
 		}
 
 	case tea.WindowSizeMsg:
@@ -412,16 +511,62 @@ func (m *model) ensureVisible() {
 	if cols <= 0 {
 		cols = 1
 	}
-	rowIndex := m.cursor / cols
-	// Each card row is 6 lines tall
-	rowHeight := 6
-	targetY := rowIndex * rowHeight
+
+	// Calculate target Y position taking group section headers into account
+	targetY := 0
+	groups := m.getVisibleGroups()
+	currentIndex := 0
+	found := false
+
+	for _, g := range groups {
+		if g.Title != "" {
+			targetY += 2 // header height (title + separator/spacing)
+		}
+		groupRows := (len(g.Repos) + cols - 1) / cols
+		if m.cursor >= currentIndex && m.cursor < currentIndex+len(g.Repos) {
+			rowInGroup := (m.cursor - currentIndex) / cols
+			targetY += rowInGroup * 6 // card height
+			found = true
+			break
+		}
+		targetY += groupRows * 6
+		currentIndex += len(g.Repos)
+	}
+
+	if !found {
+		return
+	}
 
 	if targetY < m.viewport.YOffset {
 		m.viewport.SetYOffset(targetY)
-	} else if targetY+rowHeight > m.viewport.YOffset+m.viewport.Height {
-		m.viewport.SetYOffset(targetY + rowHeight - m.viewport.Height)
+	} else if targetY+6 > m.viewport.YOffset+m.viewport.Height {
+		m.viewport.SetYOffset(targetY + 6 - m.viewport.Height)
 	}
+}
+
+func (m model) getVisibleGroups() []RepoGroup {
+	var filtered []RepoStatus
+	if m.filter == "all" {
+		filtered = m.repos
+	} else {
+		for _, r := range m.repos {
+			switch m.filter {
+			case "dirty":
+				if r.IsGit && !r.IsClean {
+					filtered = append(filtered, r)
+				}
+			case "clean":
+				if r.IsGit && r.IsClean {
+					filtered = append(filtered, r)
+				}
+			case "non-git":
+				if !r.IsGit {
+					filtered = append(filtered, r)
+				}
+			}
+		}
+	}
+	return m.groupedRepos(filtered)
 }
 
 func (m *model) updateViewportContent() {
@@ -504,8 +649,8 @@ func truncate(s string, maxLen int) string {
 }
 
 func (m model) renderCards() string {
-	repos := m.filteredRepos()
-	if len(repos) == 0 {
+	groups := m.getVisibleGroups()
+	if len(groups) == 0 {
 		if m.scanning {
 			return lipgloss.NewStyle().Foreground(lipgloss.Color("240")).Padding(1, 2).Render("Scanning repositories...")
 		}
@@ -522,23 +667,41 @@ func (m model) renderCards() string {
 		}
 	}
 
-	var renderedCards []string
-	for i, r := range repos {
-		renderedCards = append(renderedCards, m.renderCard(r, i == m.cursor, cardW))
-	}
+	sectionTitleStyle := lipgloss.NewStyle().
+		Bold(true).
+		Foreground(lipgloss.Color("221")).
+		MarginTop(1)
 
-	// Group cards into rows
-	var rows []string
-	for i := 0; i < len(renderedCards); i += cols {
-		end := i + cols
-		if end > len(renderedCards) {
-			end = len(renderedCards)
+	var sectionBlocks []string
+	globalIdx := 0
+
+	for _, g := range groups {
+		var renderedCards []string
+		for _, r := range g.Repos {
+			renderedCards = append(renderedCards, m.renderCard(r, globalIdx == m.cursor, cardW))
+			globalIdx++
 		}
-		row := lipgloss.JoinHorizontal(lipgloss.Top, renderedCards[i:end]...)
-		rows = append(rows, row)
+
+		var rows []string
+		for i := 0; i < len(renderedCards); i += cols {
+			end := i + cols
+			if end > len(renderedCards) {
+				end = len(renderedCards)
+			}
+			row := lipgloss.JoinHorizontal(lipgloss.Top, renderedCards[i:end]...)
+			rows = append(rows, row)
+		}
+
+		groupCardsBlock := lipgloss.JoinVertical(lipgloss.Left, rows...)
+		if g.Title != "" {
+			header := sectionTitleStyle.Render(g.Title)
+			sectionBlocks = append(sectionBlocks, fmt.Sprintf("%s\n%s", header, groupCardsBlock))
+		} else {
+			sectionBlocks = append(sectionBlocks, groupCardsBlock)
+		}
 	}
 
-	return lipgloss.JoinVertical(lipgloss.Left, rows...)
+	return lipgloss.JoinVertical(lipgloss.Left, sectionBlocks...)
 }
 
 func (m model) View() string {
@@ -579,15 +742,20 @@ func (m model) View() string {
 		Padding(0, 1).
 		Render(fmt.Sprintf("Filter: %s (Tab/f)", strings.ToUpper(m.filter)))
 
-	headerLine1 := fmt.Sprintf("%s%s  %s", titleStyle.Render("otter"), statusText, filterBadge)
+	groupBadge := lipgloss.NewStyle().
+		Foreground(lipgloss.Color("222")).
+		Background(lipgloss.Color("237")).
+		Padding(0, 1).
+		Render(fmt.Sprintf("Group: %s ([/])", m.groupMode.String()))
+
+	headerLine1 := fmt.Sprintf("%s%s  %s  %s", titleStyle.Render("otter"), statusText, filterBadge, groupBadge)
 	separator := lipgloss.NewStyle().Foreground(lipgloss.Color("238")).Render(strings.Repeat("─", max(20, m.width)))
 
 	header := fmt.Sprintf("%s\n%s\n", headerLine1, separator)
 
 	// Footer / Help
 	helpStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("241"))
-	help := helpStyle.Render("Arrows / hjkl: Navigate • +/-: Columns • Tab/f: Filter • r: Refresh • q: Quit")
-
+	help := helpStyle.Render("Arrows / hjkl: Navigate • +/-: Cols • [/]: Group • Tab/f: Filter • r: Refresh • q: Quit")
 	return fmt.Sprintf("%s%s\n%s", header, m.viewport.View(), help)
 }
 

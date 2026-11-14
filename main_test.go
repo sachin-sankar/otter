@@ -50,3 +50,36 @@ func TestGridCols(t *testing.T) {
 		t.Fatalf("expected user override 4, got %d", m.gridCols())
 	}
 }
+
+func TestGroupingStrategies(t *testing.T) {
+	repos := []RepoStatus{
+		{DisplayName: "Deck/otter", ParentDir: "Deck", IsGit: true, IsClean: false},
+		{DisplayName: "Deck/radish", ParentDir: "Deck", IsGit: true, IsClean: true},
+		{DisplayName: "Projects/letterint", ParentDir: "Projects", IsGit: true, IsClean: true},
+		{DisplayName: "Projects/nongit", ParentDir: "Projects", IsGit: false},
+	}
+
+	m := initialModel([]string{})
+	m.repos = repos
+
+	// None
+	m.groupMode = GroupNone
+	groupsNone := m.groupedRepos(repos)
+	if len(groupsNone) != 1 || len(groupsNone[0].Repos) != 4 {
+		t.Fatalf("expected 1 group with 4 repos, got %d groups", len(groupsNone))
+	}
+
+	// Status
+	m.groupMode = GroupStatus
+	groupsStatus := m.groupedRepos(repos)
+	if len(groupsStatus) != 3 {
+		t.Fatalf("expected 3 groups (dirty, clean, non-git), got %d", len(groupsStatus))
+	}
+
+	// Directory
+	m.groupMode = GroupDirectory
+	groupsDir := m.groupedRepos(repos)
+	if len(groupsDir) != 2 {
+		t.Fatalf("expected 2 groups (Deck, Projects), got %d", len(groupsDir))
+	}
+}

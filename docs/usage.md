@@ -48,6 +48,7 @@ Each card represents a discovered directory:
 | `G` / `End` | Last | Focus last card |
 | `+` / `=` | More Columns | Increase grid column count (up to 12) |
 | `-` / `_` | Fewer Columns | Decrease grid column count (down to 1) |
+| `[` / `]` | Group Mode | Cycle grouping (`NONE` → `GIT STATUS` → `DIRECTORY`) |
 | `Tab` / `f` | Filter | Cycle through `ALL` → `DIRTY` → `CLEAN` → `NON-GIT` |
 | `r` | Refresh | Re-scans all target folders concurrently |
 | `q` / `Ctrl+c` | Quit | Exit `otter` |
