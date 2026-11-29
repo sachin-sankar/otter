@@ -1,3 +1,6 @@
+<p align="center">
+  <img src="docs/banner.svg" alt="Matriarch Banner" width="100%" />
+</p>
 # otter
 
 A terminal user interface (TUI) to monitor git status across multiple project directories in a card grid. Built in Go with [Bubbletea](https://github.com/charmbracelet/bubbletea) and [Lipgloss](https://github.com/charmbracelet/lipgloss).
